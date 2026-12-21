@@ -2,7 +2,7 @@
 setlocal EnableExtensions EnableDelayedExpansion
 title EasyRepoPull
 
-set "TOOL_URL=https://github.com/mithraskuipers/EasyRepoPull.git"
+set "TOOL_URL=https://github.com/mithraskuipers/EasyRepoPull/archive/HEAD.zip"
 set "TOOL_FILES=README.md repos.example.txt .gitignore .gitattributes hooks\pre-commit hooks\commit-msg EasyRepoPull.bat"
 set "LIST=%~dp0repos.txt"
 set "DEST=%~dp0repos"
@@ -17,12 +17,10 @@ set "G=!ESC![92m"
 set "Y=!ESC![93m"
 set "RED=!ESC![91m"
 
-where git >nul 2>&1
-if errorlevel 1 (
-    echo Git was not found. Install Git for Windows and reopen this script.
-    pause
-    exit /b 1
-)
+set "CURL=%SystemRoot%\System32\curl.exe"
+set "TAR=%SystemRoot%\System32\tar.exe"
+if not exist "%CURL%" goto toosold
+if not exist "%TAR%" goto toosold
 
 rem Enable the commit guards if this folder is a git checkout
 if exist "%~dp0.git\" git -C "%~dp0." config core.hooksPath hooks
@@ -50,7 +48,7 @@ for /l %%n in (1,1,!count!) do (
     set "num=  %%n"
     set "pad=!name[%%n]!                                        "
     set "state=!Y!not downloaded!R!"
-    if exist "!DEST!\!name[%%n]!\.git\" set "state=!G!downloaded!R!"
+    if exist "!DEST!\!name[%%n]!\" set "state=!G!downloaded!R!"
     echo    !C!!num:~-3!!R!  !pad:~0,40! !state!
 )
 echo.
@@ -142,87 +140,113 @@ exit /b
 set "u=!url[%1]!"
 set "n=!name[%1]!"
 set "dir=!DEST!\!n!"
+set "ver=!DEST!\_versions\!n!.txt"
 echo.
 echo  !C!!n!!R!
-if exist "!dir!\.git\" goto existing
+
+rem Turn the URL into owner/repo
+set "s=!u:*github.com=!"
+if "!s!"=="!u!" goto notgithub
+set "slug="
+for /f "tokens=1,2 delims=/?#" %%a in ("!s:~1!") do (
+    set "owner=%%a"
+    set "repo=%%b"
+    if defined repo set "slug=%%a/%%b"
+)
+if not defined slug goto notgithub
+if /i "!slug:~-4!"==".git" set "slug=!slug:~0,-4!"
+
+if exist "!dir!\.git\" (
+    echo    !Y!SKIPPED: this is a Git folder from an older version. Move or delete it first.!R!
+    exit /b
+)
+set "oldslug="
+set "oldsha="
+if exist "!ver!" for /f "usebackq tokens=1,2" %%a in ("!ver!") do (
+    set "oldslug=%%a"
+    set "oldsha=%%b"
+)
+if exist "!dir!\" if /i not "!oldslug!"=="!slug!" (
+    echo    !Y!SKIPPED: this folder holds something else. It was left untouched.!R!
+    exit /b
+)
+
+set "sha="
+"%CURL%" -fsSL -H "Accept: application/vnd.github.sha" -o "!DEST!\_sha.txt" "https://api.github.com/repos/!slug!/commits/HEAD"
+if not errorlevel 1 set /p sha=<"!DEST!\_sha.txt"
+if exist "!DEST!\_sha.txt" del "!DEST!\_sha.txt"
+
+if not exist "!dir!\" (
+    if /i "!act!"=="c" (
+        echo    Not downloaded yet.
+        exit /b
+    )
+    goto download
+)
+if not defined sha if /i "!act!"=="c" (
+    echo    !RED!Could not check. GitHub may be limiting requests, try again later.!R!
+    exit /b
+)
+if "!sha!"=="!oldsha!" (
+    echo    !G!Up to date.!R!
+    exit /b
+)
 if /i "!act!"=="c" (
-    echo    Not downloaded yet.
+    echo    !Y!Update available.!R!
     exit /b
 )
-echo    Downloading...
-git clone -c core.longpaths=true -- "!u!" "!dir!"
-if errorlevel 1 if not exist "!dir!\.git\" (
-    echo    !RED!FAILED to download. See the git message above.!R!
-    exit /b
+
+:download
+set "work=!DEST!\_tmp"
+if exist "!work!\" rmdir /s /q "!work!"
+mkdir "!work!\x"
+set "ref=HEAD"
+if defined sha set "ref=!sha!"
+echo    Downloading ZIP...
+"%CURL%" -fL -# -o "!work!\repo.zip" "https://github.com/!slug!/archive/!ref!.zip"
+if errorlevel 1 goto dlfail
+"%TAR%" -xf "!work!\repo.zip" -C "!work!\x"
+if errorlevel 1 goto dlfail
+set "src="
+for /d %%d in ("!work!\x\*") do set "src=%%d"
+if not defined src goto dlfail
+
+set "prev=!DEST!\_previous\!n!"
+if exist "!dir!\" (
+    if not exist "!DEST!\_previous\" mkdir "!DEST!\_previous"
+    if exist "!prev!\" rmdir /s /q "!prev!"
+    move "!dir!" "!prev!" >nul
 )
-call :checkout
-if not errorlevel 1 echo    !G!Downloaded to !dir!!R!
+if exist "!dir!\" (
+    echo    !RED!Could not replace the folder. Close any program using it and retry.!R!
+    goto cleanup
+)
+move "!src!" "!dir!" >nul
+if errorlevel 1 (
+    if exist "!prev!\" move "!prev!" "!dir!" >nul
+    goto dlfail
+)
+if not exist "!DEST!\_versions\" mkdir "!DEST!\_versions"
+if not defined sha set "sha=unknown"
+>"!ver!" echo !slug! !sha!
+echo    !G!Done: !dir!!R!
+goto cleanup
+
+:dlfail
+echo    !RED!FAILED to download. Check the URL. Only public, non-empty repos work.!R!
+
+:cleanup
+if exist "!work!\" rmdir /s /q "!work!"
 exit /b
 
-rem Make sure files are really there, not only the hidden .git folder
-:checkout
-set "hasfiles="
-for /f "delims=" %%x in ('dir /b /a "!dir!"') do if /i not "%%x"==".git" set "hasfiles=1"
-if defined hasfiles exit /b 0
-set "branch="
-git -C "!dir!" rev-parse --quiet --verify HEAD >nul 2>&1
-if not errorlevel 1 set "branch=HEAD"
-if not defined branch for /f "delims=" %%b in ('git -C "!dir!" for-each-ref "--format=%%(refname:strip=3)" refs/remotes/origin') do (
-    if not "%%b"=="HEAD" if not defined branch set "branch=%%b"
-    if "%%b"=="master" set "branch=master"
-    if "%%b"=="main" set "branch=main"
-)
-if not defined branch (
-    echo    !Y!This repository is empty on the server. There are no files to download.!R!
-    exit /b 1
-)
-git -C "!dir!" checkout --force --quiet "!branch!"
-if errorlevel 1 (
-    echo    !RED!FAILED to create the files. See the git message above.!R!
-    exit /b 1
-)
-exit /b 0
-
-:existing
-set "origin="
-for /f "delims=" %%o in ('git -C "!dir!" config --get remote.origin.url 2^>nul') do set "origin=%%o"
-if /i not "!origin!"=="!u!" (
-    echo    !Y!SKIPPED: this folder was cloned from a different URL.!R!
-    echo    Add a unique folder name after the URL in your list.
-    exit /b
-)
-git -C "!dir!" fetch --prune --quiet
-if errorlevel 1 (
-    echo    !RED!FAILED to check. See the git message above.!R!
-    exit /b
-)
-if /i "!act!"=="u" (
-    call :checkout
-    if errorlevel 1 exit /b
-)
-set "ahead="
-set "behind="
-for /f "tokens=1,2" %%a in ('git -C "!dir!" rev-list --left-right --count "HEAD...@{u}" 2^>nul') do (
-    set "ahead=%%a"
-    set "behind=%%b"
-)
-if not defined behind (
-    echo    Nothing to compare: empty repo or no upstream branch.
-    exit /b
-)
-if "!behind!"=="0" (
-    echo    !G!Up to date. Local commits not pushed: !ahead!!R!
-    exit /b
-)
-echo    !Y!Update available. New commits: !behind!!R!
-if /i "!act!"=="c" exit /b
-if not "!ahead!"=="0" (
-    echo    !Y!SKIPPED: local and remote have diverged. Resolve this manually.!R!
-    exit /b
-)
-git -C "!dir!" merge --ff-only --quiet "@{u}"
-if errorlevel 1 (echo    !RED!FAILED to update. Local changes are left untouched.!R!) else echo    !G!Updated.!R!
+:notgithub
+echo    !RED!SKIPPED: only github.com URLs are supported.!R!
 exit /b
+
+:toosold
+echo This tool needs curl and tar, included in Windows 10 version 1803 and newer.
+pause
+exit /b 1
 
 :header
 echo.
@@ -237,17 +261,22 @@ rem Reached with goto only: after files change, cmd must not read on
 cls
 call :header
 echo    Checking for a new version of EasyRepoPull...
-set "GIT_TERMINAL_PROMPT=0"
-set "GCM_INTERACTIVE=never"
-if exist "%~dp0.git\" goto selfgit
-
+if exist "%~dp0.git\" (
+    echo    This folder is a Git checkout. Update it with git pull.
+    goto selfdone
+)
 set "TMPD=%TEMP%\EasyRepoPull-update-%RANDOM%%RANDOM%"
-git clone --depth 1 --quiet "%TOOL_URL%" "!TMPD!"
+mkdir "!TMPD!\x"
+"%CURL%" -fsSL -o "!TMPD!\tool.zip" "%TOOL_URL%"
 if errorlevel 1 goto selffail
-if not exist "!TMPD!\EasyRepoPull.bat" goto selffail
+"%TAR%" -xf "!TMPD!\tool.zip" -C "!TMPD!\x"
+if errorlevel 1 goto selffail
+set "SRC="
+for /d %%d in ("!TMPD!\x\*") do set "SRC=%%d"
+if not exist "!SRC!\EasyRepoPull.bat" goto selffail
 set "changed="
-for %%f in (%TOOL_FILES%) do if exist "!TMPD!\%%f" (
-    fc /b "!TMPD!\%%f" "%~dp0%%f" >nul 2>&1
+for %%f in (%TOOL_FILES%) do if exist "!SRC!\%%f" (
+    fc /b "!SRC!\%%f" "%~dp0%%f" >nul 2>&1
     if errorlevel 1 set "changed=1"
 )
 if not defined changed goto selfcurrent
@@ -256,8 +285,8 @@ if /i not "!ok!"=="y" goto selfdone
 (
     if not exist "%~dp0hooks\" mkdir "%~dp0hooks"
     set "failed="
-    for %%f in (%TOOL_FILES%) do if exist "!TMPD!\%%f" (
-        copy /y "!TMPD!\%%f" "%~dp0%%f" >nul
+    for %%f in (%TOOL_FILES%) do if exist "!SRC!\%%f" (
+        copy /y "!SRC!\%%f" "%~dp0%%f" >nul
         if errorlevel 1 set "failed=1"
     )
     rmdir /s /q "!TMPD!"
@@ -265,29 +294,6 @@ if /i not "!ok!"=="y" goto selfdone
         echo    !RED!Update incomplete. Download the tool again.!R!
         pause
     )
-    set "GIT_TERMINAL_PROMPT="
-    set "GCM_INTERACTIVE="
-    start "" cmd /c call "%~f0"
-    exit /b
-)
-
-:selfgit
-git -C "%~dp0." fetch --quiet
-if errorlevel 1 goto selffail
-set "behind="
-for /f %%a in ('git -C "%~dp0." rev-list --count "HEAD..@{u}" 2^>nul') do set "behind=%%a"
-if not defined behind goto selffail
-if "!behind!"=="0" goto selfcurrent
-call :confirm
-if /i not "!ok!"=="y" goto selfdone
-(
-    git -C "%~dp0." merge --ff-only --quiet "@{u}"
-    if errorlevel 1 (
-        echo    !RED!Update failed. Local changes are left untouched.!R!
-        pause
-    )
-    set "GIT_TERMINAL_PROMPT="
-    set "GCM_INTERACTIVE="
     start "" cmd /c call "%~f0"
     exit /b
 )
@@ -308,8 +314,6 @@ echo    !RED!Could not check for updates. See any message above.!R!
 :selfdone
 if defined TMPD if exist "!TMPD!\" rmdir /s /q "!TMPD!"
 set "TMPD="
-set "GIT_TERMINAL_PROMPT="
-set "GCM_INTERACTIVE="
 echo.
 pause
 goto menu

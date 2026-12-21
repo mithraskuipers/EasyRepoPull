@@ -1,10 +1,10 @@
 # EasyRepoPull
 
-Quickly download and update selected Git repositories on Windows, mainly for machines where GitHub is not set up (no account, SSH key or Git configuration needed for public repositories).
+Quickly download and update selected public GitHub repositories on Windows, as ZIP files. No Git or GitHub account needed.
 
 ## Requirements
 
-[Git for Windows](https://git-scm.com/download/win)
+Windows 10 (1803) or newer.
 
 ## Usage
 
@@ -12,7 +12,7 @@ Quickly download and update selected Git repositories on Windows, mainly for mac
 2. On first run, add one repository URL per line in Notepad, save and close.
 3. Press `D` to download or update, `C` to check, `E` to edit the list, then pick numbers or `A`.
 
-Use HTTPS URLs for public repositories. Private repositories require signing in, and SSH URLs require an SSH key.
+Only public github.com repositories are supported. Updating replaces the folder; one previous copy is kept in `repos\_previous`.
 
 ## Updating the tool
 

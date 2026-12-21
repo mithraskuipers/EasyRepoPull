@@ -4,8 +4,7 @@ title EasyRepoPull
 
 set "TOOL_URL=https://github.com/mithraskuipers/EasyRepoPull.git"
 set "TOOL_FILES=README.md repos.example.txt .gitignore .gitattributes hooks\pre-commit hooks\commit-msg EasyRepoPull.bat"
-set "DATA=%USERPROFILE%\EasyRepoPull-data"
-set "LIST=%DATA%\repos.txt"
+set "LIST=%~dp0repos.txt"
 set "DEST=%~dp0repos"
 
 rem Colors

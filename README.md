@@ -18,4 +18,4 @@ Use HTTPS URLs for public repositories. Private repositories require signing in,
 
 Press `T` in the menu. Your repository list is never overwritten.
 
-Downloads go in the `repos` subfolder. Your list is stored in `%USERPROFILE%\EasyRepoPull-data\`, outside this project.
+Downloads go in the `repos` subfolder. Your list is `repos.txt` in the tool folder. Git ignores both.

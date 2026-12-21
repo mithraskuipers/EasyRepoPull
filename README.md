@@ -10,12 +10,12 @@ Quickly download and update selected Git repositories on Windows, mainly for mac
 
 1. Run `EasyRepoPull.bat`.
 2. On first run, add one repository URL per line in Notepad, save and close.
-3. Type numbers such as `1 3 5-7` (or `A`) to download or update. Type `C` to check only, `E` to edit the list.
+3. Press `D` to download or update, `C` to check, `E` to edit the list, then pick numbers or `A`.
 
 Use HTTPS URLs for public repositories. Private repositories require signing in, and SSH URLs require an SSH key.
 
 ## Updating the tool
 
-Press `T` in the menu. Your repository list is never overwritten.
+Press `U` in the menu. Your repository list is never overwritten.
 
 Downloads go in the `repos` subfolder. Your list is `repos.txt` in the tool folder. Git ignores both.

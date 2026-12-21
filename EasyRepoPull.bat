@@ -43,6 +43,8 @@ if not exist "%LIST%" (
 cls
 call :header
 call :load
+echo    !W!YOUR REPOSITORIES!R!
+echo.
 if "!count!"=="0" echo    No repositories yet. Press E to add some.
 for /l %%n in (1,1,!count!) do (
     set "num=  %%n"
@@ -52,28 +54,34 @@ for /l %%n in (1,1,!count!) do (
     echo    !C!!num:~-3!!R!  !pad:~0,40! !state!
 )
 echo.
-echo  !D!----------------------------------------------------------!R!
-echo    !C!1 3 5-7!R!  download or update     !C!A!R!  all
-echo    !C!C!R!        check all              !C!C 1 3!R!  check some
-echo    !C!E!R!        edit list              !C!T!R!  update this tool
-echo    !C!Q!R!        quit
+echo    !W!WHAT DO YOU WANT TO DO?!R!
 echo.
-set "sel="
-set /p "sel= Your choice: "
-if not defined sel goto menu
-if /i "!sel!"=="q" exit /b 0
-if /i "!sel!"=="t" goto selfupdate
-if /i "!sel!"=="e" (
+echo      !C![D]!R!  Download or update repositories
+echo      !C![C]!R!  Check repositories for updates
+echo      !C![E]!R!  Edit repository list
+echo      !C![U]!R!  Update EasyRepoPull itself
+echo      !C![Q]!R!  Quit
+echo.
+set "key="
+set /p "key=   Type a letter and press Enter: "
+if /i "!key!"=="q" exit /b 0
+if /i "!key!"=="u" goto selfupdate
+if /i "!key!"=="e" (
     notepad "%LIST%"
     goto menu
 )
-set "act=u"
-if /i "!sel:~0,1!"=="c" (
-    set "act=c"
-    set "sel=!sel:~1!"
-    if not defined sel set "sel=a"
-)
-if /i "!sel: =!"=="a" set "sel=1-!count!"
+set "act="
+if /i "!key!"=="d" set "act=u"
+if /i "!key!"=="c" set "act=c"
+if not defined act goto menu
+if "!count!"=="0" goto menu
+
+echo.
+echo    Which repositories? Type numbers like 1 3 or 2-4, or A for all.
+set "sel="
+set /p "sel=   Numbers: "
+if not defined sel goto menu
+if /i "!sel!"=="a" set "sel=1-!count!"
 
 rem Only digits, spaces, commas and dashes are allowed
 set "t=!sel!"
@@ -141,9 +149,39 @@ if /i "!act!"=="c" (
     echo    Not downloaded yet.
     exit /b
 )
-git clone -- "!u!" "!dir!"
-if errorlevel 1 (echo    !RED!FAILED to download.!R!) else echo    !G!Downloaded.!R!
+echo    Downloading...
+git clone -c core.longpaths=true -- "!u!" "!dir!"
+if errorlevel 1 if not exist "!dir!\.git\" (
+    echo    !RED!FAILED to download. See the git message above.!R!
+    exit /b
+)
+call :checkout
+if not errorlevel 1 echo    !G!Downloaded to !dir!!R!
 exit /b
+
+rem Make sure files are really there, not only the hidden .git folder
+:checkout
+set "hasfiles="
+for /f "delims=" %%x in ('dir /b /a "!dir!"') do if /i not "%%x"==".git" set "hasfiles=1"
+if defined hasfiles exit /b 0
+set "branch="
+git -C "!dir!" rev-parse --quiet --verify HEAD >nul 2>&1
+if not errorlevel 1 set "branch=HEAD"
+if not defined branch for /f "delims=" %%b in ('git -C "!dir!" for-each-ref "--format=%%(refname:strip=3)" refs/remotes/origin') do (
+    if not "%%b"=="HEAD" if not defined branch set "branch=%%b"
+    if "%%b"=="master" set "branch=master"
+    if "%%b"=="main" set "branch=main"
+)
+if not defined branch (
+    echo    !Y!This repository is empty on the server. There are no files to download.!R!
+    exit /b 1
+)
+git -C "!dir!" checkout --force --quiet "!branch!"
+if errorlevel 1 (
+    echo    !RED!FAILED to create the files. See the git message above.!R!
+    exit /b 1
+)
+exit /b 0
 
 :existing
 set "origin="
@@ -157,6 +195,10 @@ git -C "!dir!" fetch --prune --quiet
 if errorlevel 1 (
     echo    !RED!FAILED to check. See the git message above.!R!
     exit /b
+)
+if /i "!act!"=="u" (
+    call :checkout
+    if errorlevel 1 exit /b
 )
 set "ahead="
 set "behind="

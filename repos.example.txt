@@ -1,0 +1,6 @@
+# One repository per line:  URL  [optional-folder-name]
+# Lines starting with # are ignored. Remove the # to use a line.
+# Never put real URLs in this example file.
+#
+# https://github.com/OWNER/REPO.git
+# git@github.com:OWNER/REPO.git my-folder

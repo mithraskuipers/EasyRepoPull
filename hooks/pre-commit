@@ -1,0 +1,35 @@
+#!/bin/sh
+# Blocks unexpected files and any configured repo name or URL.
+# With an argument (from commit-msg) it checks the commit message instead.
+list="${USERPROFILE:-$HOME}/EasyRepoPull-data/repos.txt"
+
+fail() { echo "BLOCKED: $1" >&2; exit 1; }
+
+if [ -z "$1" ]; then
+    git diff --cached --name-only --diff-filter=ACMR | while IFS= read -r f; do
+        case "$f" in
+            .gitignore|.gitattributes|EasyRepoPull.bat|repos.example.txt|README.md|hooks/pre-commit|hooks/commit-msg) ;;
+            *) fail "unexpected file: $f" ;;
+        esac
+    done || exit 1
+    text=$(git diff --cached -U0 | grep '^+' | grep -v '^+++')
+else
+    text=$(grep -v '^#' "$1")
+fi
+
+[ -f "$list" ] || exit 0
+
+patterns=$(tr -d '\r' < "$list" | grep -v '^[[:space:]]*#' | while read -r url folder _; do
+    case "$url" in */*|*\\*) ;; *) continue ;; esac
+    u=${url%/}
+    u=${u%.git}
+    printf '%s\n' "$url" "${u##*[/:\\]}"
+    if [ -n "$folder" ]; then printf '%s\n' "$folder"; fi
+done)
+
+[ -n "$patterns" ] || exit 0
+
+if printf '%s\n' "$text" | grep -qiwF -e "$patterns"; then
+    fail "a configured repository name or URL was found"
+fi
+exit 0

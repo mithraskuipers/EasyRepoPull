@@ -1,0 +1,10 @@
+# Ignore everything, then allow only the project files
+*
+!.gitignore
+!.gitattributes
+!EasyRepoPull.bat
+!repos.example.txt
+!README.md
+!hooks/
+!hooks/pre-commit
+!hooks/commit-msg
